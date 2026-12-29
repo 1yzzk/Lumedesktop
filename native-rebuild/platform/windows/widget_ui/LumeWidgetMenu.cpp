@@ -1,4 +1,3 @@
-// Lume Desktop modules, 2026-12-28: omit menu entries for styles outside this snapshot.
 #include "StdAfx.h"
 #include "platform/windows/widget_ui/window_layer_policy.h"
 #include "platform/windows/lume_window_ids.h"
@@ -446,6 +445,8 @@ void AddTimeStyleItems(MenuState* state)
 		{ L"时钟·方形", 25, MenuKind::TimeStyle, MenuIcon::None, false, state->timeStyle == 10 },
 		{ L"时钟·城市", 26, MenuKind::TimeStyle, MenuIcon::None, false, state->timeStyle == 11 },
 		{ L"时钟·翻页", 27, MenuKind::TimeStyle, MenuIcon::None, false, state->timeStyle == 12 },
+		{ L"时钟·光影", 28, MenuKind::TimeStyle, MenuIcon::None, false, state->timeStyle == 13 },
+		{ L"时钟·今日进度", 29, MenuKind::TimeStyle, MenuIcon::None, false, state->timeStyle == 14 },
 		{ L"时钟·双行", 30, MenuKind::TimeStyle, MenuIcon::None, false, state->timeStyle == 15 },
 		{ L"时钟·环形", 31, MenuKind::TimeStyle, MenuIcon::None, false, state->timeStyle == 16 },
 		{ L"时钟·天气", 32, MenuKind::TimeStyle, MenuIcon::None, false, state->timeStyle == 17 }

@@ -1,6 +1,3 @@
-* text=auto eol=lf
-showcase/** -text
-native-rebuild/vendor/nlohmann/json.hpp -text -whitespace
-native-rebuild/licenses/* -text -whitespace
-native-rebuild/platform/windows/widget_ui/LICENSE -text -whitespace
-native-rebuild/platform/windows/material/LumeGlass.NOTICE -text -whitespace
+* -text whitespace=cr-at-eol
+native-rebuild/vendor/** -whitespace
+native-rebuild/licenses/** -whitespace

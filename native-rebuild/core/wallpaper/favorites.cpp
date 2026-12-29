@@ -1,5 +1,5 @@
 #include "core/wallpaper/favorites.h"
-#include <cstddef>
+#include "core/wallpaper/catalog.h"
 #include "core/wallpaper/wallpaper_id_policy.h"
 #include "vendor/nlohmann/json.hpp"
 
@@ -10,7 +10,6 @@
 #include <stdexcept>
 
 namespace lume::wallpaper {
-inline constexpr std::size_t kMaxLibraryItems = 20000u;
 namespace {
 using Json = nlohmann::json;
 constexpr std::size_t MaxBytes = 2u * 1024u * 1024u;
