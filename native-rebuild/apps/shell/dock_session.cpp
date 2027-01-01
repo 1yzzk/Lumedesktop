@@ -1603,7 +1603,10 @@ struct DockSession::Impl {
                 OpenOrganizerTarget(L"ms-settings:");
             } else {
                 const auto dispatch = shortcutCache.LaunchPath(launch);
-                if (!dispatch.empty()) OpenDesktopApplication(OrganizerWide(dispatch));
+                // No visible window (not running, or hidden in the tray):
+                // launching the target is what wakes tray apps. If the
+                // shortcut cache has no dispatch, launch the target itself.
+                OpenDesktopApplication(OrganizerWide(dispatch.empty() ? target : dispatch));
             }
             SetTimer(helper, SettleTimer, 600, nullptr);
             return;
@@ -1611,10 +1614,13 @@ struct DockSession::Impl {
         case dock::Kind::Running:
             launchpad.Hide();
             ActiveDock().RecordAppClick(index, item.path);
-            // A running entry only switches windows. A stale entry or a focus
-            // refusal must never start another instance.
+            // A running entry switches windows when it has a visible one.
+            // Tray/background apps have none, so fall back to launching the
+            // program, which wakes the existing instance instead of
+            // starting a second copy for single-instance apps.
             if (IsLumePath(item.path)) { if (openManager) openManager(); }
-            else dock_sources::ActivateProgram(item.path, prefs.animation, click, item.appId, dock_sources::MatchScope::Running);
+            else if (!dock_sources::ActivateProgram(item.path, prefs.animation, click, item.appId, dock_sources::MatchScope::Running))
+                OpenDesktopApplication(OrganizerWide(item.path));
             SetTimer(helper, SettleTimer, 600, nullptr);
             return;
         case dock::Kind::Window:
