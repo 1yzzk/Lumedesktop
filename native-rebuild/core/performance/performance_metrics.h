@@ -27,9 +27,12 @@ struct RawSample {
     std::uint64_t freeMemory = 0;
     std::optional<std::vector<NetworkCounters>> interfaces;
     std::optional<std::vector<GpuEngine>> engines;
+    // Degrees Celsius, when the platform could actually read a sensor.
+    std::optional<double> cpuTemp, gpuTemp;
 };
 struct Snapshot {
     std::optional<double> cpu, memory, gpu, download, upload;
+    std::optional<double> cpuTemp, gpuTemp;
     std::uint64_t usedMemory = 0, totalMemory = 0;
     std::uint64_t monotonicMillis = 0;
 };

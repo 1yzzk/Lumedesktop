@@ -28,6 +28,13 @@ Snapshot CreateSnapshot(const RawSample& current, const RawSample* previous) {
     if (current.totalMemory)
         result.memory = static_cast<double>(result.usedMemory) * 100.0 / current.totalMemory;
     result.gpu = GpuUsage(current.engines);
+    // Temperatures are instantaneous readings, not deltas. Pass them
+    // through only when plausible; never invent a value.
+    const auto plausible = [](std::optional<double> t) {
+        return t && std::isfinite(*t) && *t > 0 && *t < 130 ? t : std::optional<double>{};
+    };
+    result.cpuTemp = plausible(current.cpuTemp);
+    result.gpuTemp = plausible(current.gpuTemp);
     if (!previous || current.monotonicMillis <= previous->monotonicMillis) return result;
     if (current.cpu && previous->cpu && current.cpu->processors != 0 &&
         current.cpu->processors == previous->cpu->processors &&
