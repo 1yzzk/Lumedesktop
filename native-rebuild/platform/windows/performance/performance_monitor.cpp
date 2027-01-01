@@ -65,7 +65,7 @@ struct SharedSampler {
         }
         deadline = next;
         auto result = latest;
-        if (!requested.cpu) result.cpu.reset();
+        if (!requested.cpu) { result.cpu.reset(); result.cpuTemp.reset(); }
         if (!requested.memory) {
             result.memory.reset();
             result.totalMemory = result.usedMemory = 0;
@@ -74,7 +74,7 @@ struct SharedSampler {
             result.upload.reset();
             result.download.reset();
         }
-        if (!requested.gpu) result.gpu.reset();
+        if (!requested.gpu) { result.gpu.reset(); result.gpuTemp.reset(); }
         return result;
     }
 };

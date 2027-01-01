@@ -5,7 +5,9 @@
 #include <iphlpapi.h>
 #include <pdh.h>
 #include <pdhmsg.h>
+#include <wbemidl.h>
 #include <algorithm>
+#include <cmath>
 
 namespace lume::platform::windows {
 namespace {
@@ -58,11 +60,104 @@ std::optional<std::vector<performance::NetworkCounters>> Network() {
     return result;
 }
 }
+// GPU temperature via NVML, loaded dynamically so non-NVIDIA machines and
+// machines without the driver library simply report no temperature.
+struct Nvml {
+    using Init = int (*)();
+    using Shutdown = int (*)();
+    using HandleByIndex = int (*)(unsigned, void**);
+    using GetTemperature = int (*)(void*, int, unsigned*);
+    HMODULE module = nullptr;
+    Shutdown shutdown = nullptr;
+    HandleByIndex handleByIndex = nullptr;
+    GetTemperature getTemperature = nullptr;
+    void* device = nullptr;
+    bool tried = false;
+    ~Nvml() {
+        if (shutdown) shutdown();
+        if (module) FreeLibrary(module);
+    }
+    std::optional<double> Temperature() {
+        if (!tried) {
+            tried = true;
+            module = LoadLibraryW(L"nvml.dll");
+            if (!module) return {};
+            const auto init = reinterpret_cast<Init>(GetProcAddress(module, "nvmlInit_v2"));
+            shutdown = reinterpret_cast<Shutdown>(GetProcAddress(module, "nvmlShutdown"));
+            handleByIndex = reinterpret_cast<HandleByIndex>(GetProcAddress(module, "nvmlDeviceGetHandleByIndex_v2"));
+            getTemperature = reinterpret_cast<GetTemperature>(GetProcAddress(module, "nvmlDeviceGetTemperature"));
+            if (!init || !handleByIndex || !getTemperature || init() != 0 ||
+                handleByIndex(0, &device) != 0 || !device) {
+                if (shutdown) shutdown();
+                FreeLibrary(module);
+                module = nullptr; shutdown = nullptr; device = nullptr;
+                return {};
+            }
+        }
+        if (!device || !getTemperature) return {};
+        unsigned temp = 0;
+        // NVML_TEMPERATURE_GPU == 0.
+        if (getTemperature(device, 0, &temp) != 0 || temp == 0 || temp > 130) return {};
+        return static_cast<double>(temp);
+    }
+};
+
+// CPU temperature from the ACPI thermal zone (root\WMI). Many desktops do
+// not expose it or report a fixed value; anything implausible is dropped
+// and the UI then shows no temperature rather than a made-up number.
+std::optional<double> CpuTemperature() {
+    const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    struct ComGuard { HRESULT hr; ~ComGuard() { if (SUCCEEDED(hr)) CoUninitialize(); } } guard{com};
+    CLSID clsid{};
+    if (FAILED(CLSIDFromString(L"{4590F811-1D3A-11D0-891F-00AA004B2E24}", &clsid))) return {};
+    IWbemLocator* locator = nullptr;
+    if (FAILED(CoCreateInstance(clsid, nullptr, CLSCTX_INPROC_SERVER,
+                                __uuidof(IWbemLocator), reinterpret_cast<void**>(&locator))) || !locator)
+        return {};
+    struct Release { IUnknown* p; ~Release() { if (p) p->Release(); } };
+    Release releaseLocator{locator};
+    IWbemServices* services = nullptr;
+    BSTR ns = SysAllocString(L"ROOT\\WMI");
+    const HRESULT connected = locator->ConnectServer(ns, nullptr, nullptr, nullptr, 0, nullptr, nullptr, &services);
+    SysFreeString(ns);
+    if (FAILED(connected) || !services) return {};
+    Release releaseServices{services};
+    CoSetProxyBlanket(services, RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE, nullptr,
+                      RPC_C_AUTHN_LEVEL_CALL, RPC_C_IMP_LEVEL_IMPERSONATE, nullptr, EOAC_NONE);
+    IEnumWbemClassObject* rows = nullptr;
+    BSTR query = SysAllocString(L"SELECT CurrentTemperature FROM MSAcpi_ThermalZoneTemperature");
+    BSTR language = SysAllocString(L"WQL");
+    const HRESULT queried = services->ExecQuery(language, query,
+        WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY, nullptr, &rows);
+    SysFreeString(query);
+    SysFreeString(language);
+    if (FAILED(queried) || !rows) return {};
+    Release releaseRows{rows};
+    IWbemClassObject* row = nullptr;
+    ULONG returned = 0;
+    std::optional<double> best;
+    while (rows->Next(2000, 1, &row, &returned) == WBEM_S_NO_ERROR && returned && row) {
+        VARIANT value{};
+        if (SUCCEEDED(row->Get(L"CurrentTemperature", 0, &value, nullptr, nullptr)) &&
+            value.vt == VT_I4) {
+            // Tenths of a Kelvin.
+            const double celsius = value.lVal / 10.0 - 273.15;
+            if (celsius > 5 && celsius < 125 && (!best || celsius > *best)) best = celsius;
+        }
+        VariantClear(&value);
+        row->Release();
+        row = nullptr;
+    }
+    return best;
+}
 struct PerformanceSampler::State {
     PDH_HQUERY query = nullptr;
     PDH_HCOUNTER counter = nullptr;
     ULONGLONG retryAt = 0;
     bool warm = false;
+    Nvml nvml;
+    ULONGLONG tempAt = 0;
+    std::optional<double> cpuTemp, gpuTemp;
     ~State() { Close(); }
     void Close() {
         if (query) PdhCloseQuery(query);
@@ -120,6 +215,15 @@ performance::RawSample PerformanceSampler::Read(PerformanceDemand demand) {
     if (demand.network) result.interfaces = Network();
     if (demand.gpu) result.engines = state_->Gpu();
     else ReleaseGpu();
+    // Temperatures move slowly and WMI is not cheap: refresh every 2s.
+    const auto now = GetTickCount64();
+    if ((demand.cpu || demand.gpu) && now >= state_->tempAt) {
+        state_->tempAt = now + 2000;
+        if (demand.cpu) state_->cpuTemp = CpuTemperature();
+        if (demand.gpu) state_->gpuTemp = state_->nvml.Temperature();
+    }
+    if (demand.cpu) result.cpuTemp = state_->cpuTemp;
+    if (demand.gpu) result.gpuTemp = state_->gpuTemp;
     return result;
 }
 }

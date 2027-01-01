@@ -33,7 +33,8 @@ void DrawGauges(WidgetCanvas& c,float width,float height,const performance::Snap
     const auto rgb=static_cast<std::uint32_t>(look.color);
     const float ink=alpha*static_cast<float>(look.alpha)/255;
     const float radius=36*k,stroke=5*k,inner=radius-stroke,middle=radius-stroke/2;
-    const auto gauge=[&](int index,const wchar_t* label,std::optional<double> value,const std::wstring& caption){
+    const auto gauge=[&](int index,const wchar_t* label,std::optional<double> value,const std::wstring& caption,
+                         std::optional<double> temp={}){
         const float cx=left+(58+index*102)*k,cy=top+56*k;
         // The ring opens at the bottom: from half past seven round to half past four.
         constexpr float start=225,sweep=270,pi=3.14159265358979323846f;
@@ -41,6 +42,16 @@ void DrawGauges(WidgetCanvas& c,float width,float height,const performance::Snap
             const float angle=degrees*pi/180;
             c.Ellipse({cx+std::sin(angle)*middle-stroke/2,cy-std::cos(angle)*middle-stroke/2,stroke,stroke},rgb,opacity);
         };
+        // Temperature gets its own thinner ring outside the usage ring,
+        // 0-100°C mapped onto the same sweep. No reading, no ring.
+        const bool hasTemp=temp&&std::isfinite(*temp);
+        if(hasTemp){
+            constexpr std::uint32_t heat=0xff9f43;
+            const float outer=radius+7.5f*k,tempStroke=3.5f*k;
+            c.AnnularSector(cx,cy,outer-tempStroke,outer,start,sweep,heat,.18f*ink);
+            const float tempPart=static_cast<float>(std::clamp(*temp,0.,100.))/100;
+            if(tempPart>.004f)c.AnnularSector(cx,cy,outer-tempStroke,outer,start,sweep*tempPart,heat,ink);
+        }
         c.AnnularSector(cx,cy,inner,radius,start,sweep,rgb,.18f*ink);
         const bool valid=value&&std::isfinite(*value);
         const float part=valid?static_cast<float>(std::clamp(*value,0.,100.))/100:0;
@@ -48,13 +59,21 @@ void DrawGauges(WidgetCanvas& c,float width,float height,const performance::Snap
             c.AnnularSector(cx,cy,inner,radius,start,sweep*part,rgb,ink);
             cap(start,ink);cap(start+sweep*part,ink);
         }
-        c.Text(PerformancePercent(value),{cx-radius,cy-13*k,2*radius,22*k},17*k,rgb,ink,true,WidgetTextAlign::Center);
-        c.Text(label,{cx-radius,cy+9*k,2*radius,13*k},9.5f*k,rgb,.86f*ink,true,WidgetTextAlign::Center);
+        if(hasTemp){
+            // Inside the ring, top to bottom: percent, temperature, label.
+            c.Text(PerformancePercent(value),{cx-radius,cy-21*k,2*radius,22*k},17*k,rgb,ink,true,WidgetTextAlign::Center);
+            c.Text(std::to_wstring(static_cast<int>(std::round(*temp)))+L"°C",
+                   {cx-radius,cy+1*k,2*radius,14*k},11*k,0xffb066,ink,true,WidgetTextAlign::Center);
+            c.Text(label,{cx-radius,cy+16*k,2*radius,13*k},9.5f*k,rgb,.86f*ink,true,WidgetTextAlign::Center);
+        }else{
+            c.Text(PerformancePercent(value),{cx-radius,cy-13*k,2*radius,22*k},17*k,rgb,ink,true,WidgetTextAlign::Center);
+            c.Text(label,{cx-radius,cy+9*k,2*radius,13*k},9.5f*k,rgb,.86f*ink,true,WidgetTextAlign::Center);
+        }
         if(!caption.empty())c.Text(caption,{cx-50*k,cy+radius+3*k,100*k,13*k},9*k,rgb,.62f*ink,false,WidgetTextAlign::Center);
     };
-    gauge(0,L"CPU",s.cpu,L"");
+    gauge(0,L"CPU",s.cpu,L"",s.cpuTemp);
     gauge(1,L"内存",s.memory,PerformanceMemory(s));
-    gauge(2,L"GPU",s.gpu,L"");
+    gauge(2,L"GPU",s.gpu,L"",s.gpuTemp);
     c.Text(L"↓ "+PerformanceSpeed(s.download)+L"    ↑ "+PerformanceSpeed(s.upload),{left+16*k,top+125*k,288*k,15*k},10.5f*k,rgb,.82f*ink,
         false,WidgetTextAlign::Center);
 }
