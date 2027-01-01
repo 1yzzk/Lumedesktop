@@ -41,7 +41,7 @@ constexpr UINT_PTR PreviewCloseTimer = 0x7c5;
 constexpr UINT FrameMessage = WM_APP + 0x7c1;
 constexpr UINT PaintMessage = WM_APP + 0x7c3;
 constexpr double MinFrameInterval = 1.0 / 90.0;
-constexpr int DragThreshold = 5;
+constexpr int DragThreshold = 12;
 constexpr float DragLift = 12, DragScale = 1.12f;
 constexpr double RecycleAbsorbSeconds = .210, RecycleSettleSeconds = .200, RecycleStillSeconds = .150;
 constexpr std::uint32_t RecycleAccent = 0x9ee5ff;
