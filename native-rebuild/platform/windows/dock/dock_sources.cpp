@@ -575,6 +575,13 @@ bool ActivateProgram(const std::string& executable, bool animateActivation, Acti
     const WindowMatch matches(windows, executable, appId, scope);
     for (const auto& window : windows)
         if (matches(window)) mine.push_back(window.handle);
+    // Tray/background apps (WeChat, Steam) keep a process but no visible
+    // window. A hidden, non-minimized frame cannot be brought forward, so
+    // treat it as no window and let the caller launch the program, which
+    // is what wakes such apps. Minimized windows stay: they restore.
+    mine.erase(std::remove_if(mine.begin(), mine.end(), [](HWND h) {
+        return !IsWindowVisible(h) && !IsIconic(h);
+    }), mine.end());
     if (mine.empty()) return false;
     // Consume a saved group exactly once, even if the user manually minimizes
     // one of the restored frames again before the next inventory refresh.
